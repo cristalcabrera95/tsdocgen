@@ -1,0 +1,10 @@
+{
+  "title": "Wialon API",
+  "description": "Documentación de la integración con la API remota de Wialon: eventos en tiempo real, unidades y geocercas.",
+  "version": "1.0.0",
+  "baseUrl": "https://hst-api.wialon.com/wialon",
+  "include": ["src/**/*.ts"],
+  "out": "docs",
+  "lang": "es",
+  "groups": ["Eventos", "Unidades", "Geocercas"]
+}

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import type { Auth } from "./auth.js";
 
 const MIME: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
@@ -22,12 +23,24 @@ export interface DevServer {
     close(): void;
 }
 
-/** Servidor estático mínimo con recarga en vivo vía Server-Sent Events. */
-export function startServer(root: string, port: number): Promise<DevServer> {
+/**
+ * Servidor estático mínimo con recarga en vivo vía Server-Sent Events.
+ * Si se indica `auth`, todas las rutas (incluida la recarga) exigen iniciar sesión.
+ */
+export function startServer(root: string, port: number, auth?: Auth): Promise<DevServer> {
     const clients = new Set<http.ServerResponse>();
 
-    const server = http.createServer((req, res) => {
+    const server = http.createServer(async (req, res) => {
         const url = new URL(req.url ?? "/", "http://localhost");
+
+        if (auth) {
+            try {
+                if (await auth.handle(req, res, url)) return;
+            } catch {
+                if (!res.headersSent) res.writeHead(500).end();
+                return;
+            }
+        }
 
         if (url.pathname === "/__tsdocgen/reload") {
             res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
@@ -51,9 +64,9 @@ export function startServer(root: string, port: number): Promise<DevServer> {
         const ext = path.extname(file);
         res.setHeader("Content-Type", MIME[ext] ?? "application/octet-stream");
         res.setHeader("Cache-Control", "no-store");
-        res.setHeader("Access-Control-Allow-Origin", "*");
+        if (!auth) res.setHeader("Access-Control-Allow-Origin", "*");
         if (ext === ".html") {
-            res.end(fs.readFileSync(file, "utf8").replace("</body>", `${LIVE_RELOAD}</body>`));
+            res.end(fs.readFileSync(file, "utf8").replace("</body>", `${LIVE_RELOAD}${auth?.logoutSnippet ?? ""}</body>`));
         } else {
             fs.createReadStream(file).pipe(res);
         }

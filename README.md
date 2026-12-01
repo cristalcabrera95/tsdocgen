@@ -187,6 +187,26 @@ campos que pide el body) → **recibe el token** (campo de la respuesta, expirac
 En el cliente API, al probar el login aparece **"Usar este token"**: un clic y queda guardado para todos los
 endpoints protegidos. Cada endpoint protegido indica de dónde sacar el token.
 
+## Proteger la documentación con usuario y contraseña
+
+`tsdocgen serve` pide iniciar sesión si el proyecto documentado define estas variables en su `.env`
+(el que está junto a `tsdocgen.config.json`) o en el entorno del proceso, que tiene prioridad:
+
+```dotenv
+DOCS_USER=admin
+DOCS_PASSWORD="una-contraseña-larga"
+```
+
+- Todo el sitio exige sesión: la página, `assets/docs-data.js`, `openapi.json` y la recarga en vivo.
+- La sesión dura 12 h y se guarda en una cookie `HttpOnly`, `SameSite=Strict` (más `Secure` detrás de un proxy HTTPS
+  que envía `X-Forwarded-Proto: https`). El botón **Cerrar sesión** está abajo a la derecha.
+- Tras 5 intentos fallidos desde una IP, el login se bloquea 15 minutos.
+- Si solo defines una de las dos variables, `serve` no arranca, para no publicar la documentación sin protección por error.
+
+> El login lo hace el servidor de `tsdocgen serve`. Los archivos que genera `tsdocgen build` son estáticos y **no** llevan
+> protección. Si los publicas en otro servidor, protégelos allí (por ejemplo, con autenticación básica de nginx).
+> Para usar HTTPS, pon `serve` detrás de un proxy inverso.
+
 ## Otros lenguajes (plugins)
 
 El analizador de TypeScript/JavaScript es uno más: todos producen el mismo formato (`DocsData`:

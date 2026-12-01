@@ -6,6 +6,8 @@ import chalk from "chalk";
 import { Command } from "commander";
 import ora from "ora";
 import { type ConfigOverrides, loadConfig, resolveFromRoot, type TsDocGenConfig, writeDefaultConfig } from "./config.js";
+import { createAuth } from "./auth.js";
+import { loadDocsCredentials } from "./env.js";
 import { THEME_DIR, writeSite } from "./generator.js";
 import { parseProject } from "./project.js";
 import { startServer } from "./server.js";
@@ -77,9 +79,16 @@ withBuildOptions(program.command("serve").alias("dev").description("Genera, sirv
     .option("--no-watch", "no vigilar cambios")
     .action(async (opts: BuildOptions & { port: string; watch: boolean }) => {
         const config = await loadConfig(opts.config, overridesFrom(opts));
+        const credentials = await loadDocsCredentials(config.root);
         const { outDir } = await build(config);
-        const server = await startServer(outDir, Number(opts.port));
-        console.log(`\n  ${chalk.bold("tsdocgen")} sirviendo en ${chalk.cyan.underline(server.url)}\n`);
+        const auth = credentials ? createAuth(credentials, config.title, config.lang) : undefined;
+        const server = await startServer(outDir, Number(opts.port), auth);
+        console.log(`\n  ${chalk.bold("tsdocgen")} sirviendo en ${chalk.cyan.underline(server.url)}`);
+        console.log(
+            auth
+                ? chalk.dim("  Inicio de sesión activado (DOCS_USER / DOCS_PASSWORD)\n")
+                : chalk.dim("  Sin inicio de sesión: define DOCS_USER y DOCS_PASSWORD en el .env del proyecto para activarlo\n"),
+        );
 
         if (!opts.watch) return;
         const watchDirs = new Set<string>();

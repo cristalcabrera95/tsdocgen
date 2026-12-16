@@ -5,9 +5,10 @@ import path from "node:path";
 import chalk from "chalk";
 import { Command } from "commander";
 import ora from "ora";
-import { type ConfigOverrides, loadConfig, resolveFromRoot, type TsDocGenConfig, writeDefaultConfig } from "./config.js";
 import { createAuth } from "./auth.js";
-import { loadDocsCredentials } from "./env.js";
+import { createDocsCipher, type DocsCipher } from "./cipher.js";
+import { type ConfigOverrides, loadConfig, resolveFromRoot, type TsDocGenConfig, writeDefaultConfig } from "./config.js";
+import { type DocsCredentials, loadDocsCredentials } from "./env.js";
 import { THEME_DIR, writeSite } from "./generator.js";
 import { parseProject } from "./project.js";
 import { startServer } from "./server.js";
@@ -35,13 +36,32 @@ function overridesFrom(opts: BuildOptions): ConfigOverrides {
     return o;
 }
 
-async function build(config: TsDocGenConfig, quiet = false): Promise<{ outDir: string; files: string[] }> {
+/** Contraseñas más cortas son demasiado fáciles de adivinar sin conexión contra el sitio cifrado. */
+const MIN_PASSWORD_LENGTH = 12;
+
+/**
+ * Lee DOCS_USER/DOCS_PASSWORD del proyecto y, si están, prepara el cifrado del sitio.
+ * Se hace una vez por ejecución: la derivación de la clave es costosa a propósito.
+ */
+async function loadProtection(config: TsDocGenConfig): Promise<{ credentials: DocsCredentials; cipher: DocsCipher } | null> {
+    const credentials = await loadDocsCredentials(config.root);
+    if (!credentials) return null;
+    if (credentials.password.length < MIN_PASSWORD_LENGTH) {
+        console.log(
+            chalk.yellow("  ⚠ ") +
+                `DOCS_PASSWORD tiene menos de ${MIN_PASSWORD_LENGTH} caracteres: el sitio generado se puede atacar sin conexión, usa una contraseña más larga.`,
+        );
+    }
+    return { credentials, cipher: await createDocsCipher(credentials) };
+}
+
+async function build(config: TsDocGenConfig, quiet = false, cipher?: DocsCipher): Promise<{ outDir: string; files: string[] }> {
     const spinner = quiet ? null : ora("Analizando proyecto…").start();
     const started = Date.now();
     try {
         const { data, files, warnings } = await parseProject(config, VERSION);
         if (spinner) spinner.text = "Generando sitio…";
-        const outDir = await writeSite(data, config);
+        const outDir = await writeSite(data, config, cipher);
         const ms = Date.now() - started;
         const summary = `${data.endpoints.length} endpoints · ${data.models.length} modelos · ${data.symbols.length} símbolos`;
         if (spinner) spinner.succeed(`${chalk.green("Documentación generada")} en ${chalk.cyan(path.relative(process.cwd(), outDir) || ".")} ${chalk.dim(`(${summary}, ${ms} ms)`)}`);
@@ -71,7 +91,13 @@ const withBuildOptions = (cmd: Command) =>
 withBuildOptions(program.command("build").alias("generate").description("Genera el sitio de documentación"))
     .action(async (opts: BuildOptions) => {
         const config = await loadConfig(opts.config, overridesFrom(opts));
-        await build(config);
+        const protection = await loadProtection(config);
+        await build(config, false, protection?.cipher);
+        console.log(
+            protection
+                ? chalk.dim("  Protegida con DOCS_USER / DOCS_PASSWORD: los datos van cifrados y el sitio pide iniciar sesión")
+                : chalk.dim("  Sin protección: define DOCS_USER y DOCS_PASSWORD en el .env del proyecto para pedir inicio de sesión"),
+        );
     });
 
 withBuildOptions(program.command("serve").alias("dev").description("Genera, sirve y regenera la documentación al guardar cambios"))
@@ -79,9 +105,10 @@ withBuildOptions(program.command("serve").alias("dev").description("Genera, sirv
     .option("--no-watch", "no vigilar cambios")
     .action(async (opts: BuildOptions & { port: string; watch: boolean }) => {
         const config = await loadConfig(opts.config, overridesFrom(opts));
-        const credentials = await loadDocsCredentials(config.root);
-        const { outDir } = await build(config);
-        const auth = credentials ? createAuth(credentials, config.title, config.lang) : undefined;
+        const protection = await loadProtection(config);
+        const cipher = protection?.cipher;
+        const { outDir } = await build(config, false, cipher);
+        const auth = protection ? createAuth(protection.credentials, config.title, config.lang, protection.cipher.keyBase64) : undefined;
         const server = await startServer(outDir, Number(opts.port), auth);
         console.log(`\n  ${chalk.bold("tsdocgen")} sirviendo en ${chalk.cyan.underline(server.url)}`);
         console.log(
@@ -107,7 +134,7 @@ withBuildOptions(program.command("serve").alias("dev").description("Genera, sirv
                 if (building) return rebuild();
                 building = true;
                 try {
-                    await build(config, true);
+                    await build(config, true, cipher);
                     server.reload();
                 } catch (err) {
                     console.error(chalk.red("✖"), (err as Error).message);

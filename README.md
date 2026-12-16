@@ -189,23 +189,39 @@ endpoints protegidos. Cada endpoint protegido indica de dónde sacar el token.
 
 ## Proteger la documentación con usuario y contraseña
 
-`tsdocgen serve` pide iniciar sesión si el proyecto documentado define estas variables en su `.env`
-(el que está junto a `tsdocgen.config.json`) o en el entorno del proceso, que tiene prioridad:
+`tsdocgen build` y `tsdocgen serve` piden iniciar sesión si el proyecto documentado define estas variables en su
+`.env` (el que está junto a `tsdocgen.config.json`) o en el entorno del proceso, que tiene prioridad:
 
 ```dotenv
 DOCS_USER=admin
 DOCS_PASSWORD="una-contraseña-larga"
 ```
 
-- Todo el sitio exige sesión: la página, `assets/docs-data.js`, `openapi.json` y la recarga en vivo.
+Si solo defines una de las dos, el comando falla, para no publicar la documentación sin protección por error.
+
+### `tsdocgen build`: sitio cifrado
+
+El sitio generado sigue siendo estático (sirve con cualquier hosting o abriendo `index.html`), pero los datos van
+**cifrados** con AES-256-GCM dentro de `assets/docs-data.js`. La clave se deriva de usuario y contraseña con
+PBKDF2-SHA256 (600 000 iteraciones). Al abrir el sitio aparece un formulario, y el navegador descifra la
+documentación solo si las credenciales son correctas.
+
+- No se genera `openapi.json` en claro: va dentro de los datos cifrados y se descarga desde el sitio tras entrar.
+- La sesión se guarda en la pestaña (`sessionStorage`) hasta cerrarla o pulsar **Cerrar sesión**. Si generas
+  de nuevo el sitio, hay que volver a entrar.
+- Solo el título y la descripción de `index.html` quedan visibles sin iniciar sesión.
+- Quien tenga los archivos puede intentar adivinar la contraseña sin conexión y sin límite de intentos: usa una
+  contraseña larga (tsdocgen avisa si tiene menos de 12 caracteres). Para cambiarla, cambia el `.env` y vuelve a generar.
+- Requiere un navegador con WebCrypto: HTTPS, `localhost` o el archivo abierto directamente.
+
+### `tsdocgen serve`: login en el servidor
+
+- Todo exige sesión: la página, `assets/docs-data.js` y la recarga en vivo. Tras entrar, el servidor entrega la clave
+  al navegador, así que no se piden las credenciales dos veces.
 - La sesión dura 12 h y se guarda en una cookie `HttpOnly`, `SameSite=Strict` (más `Secure` detrás de un proxy HTTPS
   que envía `X-Forwarded-Proto: https`). El botón **Cerrar sesión** está abajo a la derecha.
 - Tras 5 intentos fallidos desde una IP, el login se bloquea 15 minutos.
-- Si solo defines una de las dos variables, `serve` no arranca, para no publicar la documentación sin protección por error.
-
-> El login lo hace el servidor de `tsdocgen serve`. Los archivos que genera `tsdocgen build` son estáticos y **no** llevan
-> protección. Si los publicas en otro servidor, protégelos allí (por ejemplo, con autenticación básica de nginx).
-> Para usar HTTPS, pon `serve` detrás de un proxy inverso.
+- Para usar HTTPS, pon `serve` detrás de un proxy inverso.
 
 ## Otros lenguajes (plugins)
 

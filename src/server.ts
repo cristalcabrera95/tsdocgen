@@ -66,7 +66,12 @@ export function startServer(root: string, port: number, auth?: Auth): Promise<De
         res.setHeader("Cache-Control", "no-store");
         if (!auth) res.setHeader("Access-Control-Allow-Origin", "*");
         if (ext === ".html") {
-            res.end(fs.readFileSync(file, "utf8").replace("</body>", `${LIVE_RELOAD}${auth?.logoutSnippet ?? ""}</body>`));
+            res.end(
+                fs
+                    .readFileSync(file, "utf8")
+                    .replace("</head>", `${auth?.headSnippet ?? ""}</head>`)
+                    .replace("</body>", `${LIVE_RELOAD}${auth?.logoutSnippet ?? ""}</body>`),
+            );
         } else {
             fs.createReadStream(file).pipe(res);
         }

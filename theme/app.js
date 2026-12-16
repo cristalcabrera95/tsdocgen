@@ -117,6 +117,8 @@
     };
     const LANG = DATA.meta.lang === "es" ? "es" : "en";
     const t = (k) => I18N[LANG][k] ?? I18N.en[k] ?? k;
+    /** En la documentación protegida, openapi.json viaja cifrado y gate.js lo expone como blob. */
+    const OPENAPI_HREF = window.__TSDOCGEN_OPENAPI_URL__ || "openapi.json";
 
     // ───────────────────────────── Utilidades ─────────────────────────────
 
@@ -1149,7 +1151,7 @@
             '<main class="content" id="content"></main>' +
             '<footer class="footer"><span>' + esc(t("generatedBy")) + ' <a href="https://www.npmjs.com/package/tsdocgen" target="_blank" rel="noopener">' + esc(DATA.meta.generator) + "</a> · " +
             esc(new Date(DATA.meta.generatedAt).toLocaleString(LANG)) + "</span>" +
-            '<a href="openapi.json" download>openapi.json</a></footer>' +
+            '<a href="' + esc(OPENAPI_HREF) + '" download="openapi.json">openapi.json</a></footer>' +
             "</div></div>";
     }
 
@@ -1218,7 +1220,7 @@
             '<div class="hero-actions">' +
             (firstEndpoint ? '<a class="btn accent" href="#/' + esc(firstEndpoint.id) + '">' + esc(t("exploreApi")) + ICONS.arrowRight + "</a>" : "") +
             (DATA.endpoints.length ? '<button class="btn" data-action="client">' + ICONS.terminal + esc(t("openClient")) + "</button>" : "") +
-            (DATA.endpoints.length ? '<a class="btn" href="openapi.json" download>' + ICONS.download + esc(t("downloadOpenapi")) + "</a>" : "") +
+            (DATA.endpoints.length ? '<a class="btn" href="' + esc(OPENAPI_HREF) + '" download="openapi.json">' + ICONS.download + esc(t("downloadOpenapi")) + "</a>" : "") +
             "</div></section>";
 
         html += '<div class="stats">';

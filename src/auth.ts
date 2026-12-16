@@ -71,9 +71,14 @@ export interface Auth {
     handle(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<boolean>;
     /** Script inyectado en las páginas HTML con el botón de cerrar sesión. */
     logoutSnippet: string;
+    /**
+     * Script para `<head>` que entrega la clave de descifrado a la sesión ya autenticada,
+     * para no pedir las credenciales dos veces (servidor + sitio cifrado).
+     */
+    headSnippet: string;
 }
 
-export function createAuth(credentials: DocsCredentials, title: string, lang: Lang): Auth {
+export function createAuth(credentials: DocsCredentials, title: string, lang: Lang, unlockKey?: string): Auth {
     const t = TEXTS[lang] ?? TEXTS.en;
     const sessions = new Map<string, number>();
     const failures = new Map<string, { count: number; until: number }>();
@@ -137,8 +142,12 @@ ${error ? `<div class="error" role="alert">${escapeHtml(error)}</div>` : ""}
 
     const logoutSnippet = `<a href="${LOGOUT_PATH}" style="position:fixed;right:16px;bottom:16px;z-index:9999;padding:6px 12px;border-radius:999px;background:var(--bg-elev-2,#1c1c1e);border:1px solid var(--border,#262628);color:var(--text-muted,#8e8e94);font:500 12px var(--font-sans,system-ui);text-decoration:none">${escapeHtml(t.logout)}</a>`;
 
+    // La clave es base64 (sin comillas ni "<"), segura dentro de un literal de script.
+    const headSnippet = unlockKey && /^[A-Za-z0-9+/=]+$/.test(unlockKey) ? `<script>window.__TSDOCGEN_KEY__="${unlockKey}";</script>` : "";
+
     return {
         logoutSnippet,
+        headSnippet,
         async handle(req, res, url) {
             if (url.pathname === LOGIN_PATH) {
                 if (req.method === "GET") {
